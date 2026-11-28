@@ -175,6 +175,12 @@ SecKeychainItemFreeAttributesAndData(SecKeychainAttributeList *attrList,
 }
 
 OSStatus
+SecKeychainItemFreeContent(SecKeychainAttributeList *attrList, void *data)
+{
+    return SecKeychainItemFreeAttributesAndData(attrList, data);
+}
+
+OSStatus
 SecKeychainItemModifyAttributesAndData(SecKeychainItemRef itemRef,
                                        const SecKeychainAttributeList *attrList,
                                        UInt32 length, const void *data)
