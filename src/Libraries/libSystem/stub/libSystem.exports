@@ -1775,8 +1775,10 @@ _openat$NOCANCEL
 _poll$NOCANCEL
 _pread$NOCANCEL
 _preadv$NOCANCEL
+_preadv
 _pwrite$NOCANCEL
 _pwritev$NOCANCEL
+_pwritev
 _read$NOCANCEL
 _readv$NOCANCEL
 _recvfrom$NOCANCEL
@@ -2575,6 +2577,7 @@ _mach_vm_region_recurse
 _OSAtomicAdd32Barrier
 _OSAtomicCompareAndSwapIntBarrier
 _posix_spawn_file_actions_addchdir_np
+_posix_spawn_file_actions_addfchdir_np
 _pthread_override_qos_class_start_np
 _pthread_override_qos_class_end_np
 _thread_policy_get
