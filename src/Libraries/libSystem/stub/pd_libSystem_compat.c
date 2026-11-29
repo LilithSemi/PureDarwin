@@ -1097,6 +1097,15 @@ ldexpl(long double x, int n)
 #endif
 }
 
+#if defined(__aarch64__) && __LDBL_MANT_DIG__ == __DBL_MANT_DIG__
+/* Darwin arm64 uses the same representation for double and long double. */
+long double
+frexpl(long double x, int *exponent)
+{
+    return frexp((double)x, exponent);
+}
+#endif
+
 #if defined(__arm__)
 /* ARMv6 has no usable long-double or floating-environment ABI in this port.
  * Keep the libSystem surface linkable while preserving the double operation

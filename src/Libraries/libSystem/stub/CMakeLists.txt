@@ -81,12 +81,15 @@ if(PUREDARWIN_ARM64 OR PUREDARWIN_ARM32 OR PUREDARWIN_RISCV64)
     #   nexttoward,
     #   scalbnl,
     #   *roundl,
-    #   floorl, frexpl - openlibm builds these from its ld80/ tree, which is
+    #   floorl         - openlibm builds these from its ld80/ tree, which is
     #                    80-bit x87 long double; on arm64 long double is double
     #   fe*except      - openlibm's fenv is the x86 SSE/x87 implementation
     #   *context       - libplatform builds ucontext for x86_64 only so far
     list(FILTER _libsystem_export_lines EXCLUDE REGEX
-        "^_(i386_set_ldt|i386_get_ldt|nexttoward|nexttowardf|scalbnl|roundl|lroundl|llroundl|floorl|frexpl|getfsstat)$")
+        "^_(i386_set_ldt|i386_get_ldt|nexttoward|nexttowardf|scalbnl|roundl|lroundl|llroundl|floorl|getfsstat)$")
+    if(NOT PUREDARWIN_ARM64)
+        list(REMOVE_ITEM _libsystem_export_lines "_frexpl")
+    endif()
     # riscv64 builds the ucontext family, arm does not yet
     if(NOT PUREDARWIN_RISCV64)
         list(FILTER _libsystem_export_lines EXCLUDE REGEX
