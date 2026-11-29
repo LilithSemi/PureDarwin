@@ -64,6 +64,7 @@ struct compiler {
 	size_t pos;
 	int line;
 	bool failed;
+	bool has_signal;
 	char *error;
 	const char *const *parameters;
 	struct binding *bindings;
@@ -95,6 +96,7 @@ struct operation {
 
 static const struct operation operations[] = {
 	{ "default", SB_OP_ALL },
+	{ "signal", SB_OP_SIGNAL },
 	{ "file*", SB_OP_FILE_ALL },
 	{ "file-read*", SB_OP_FILE_READ_ALL },
 	{ "file-read-data", SB_OP_FILE_READ_DATA },
@@ -125,7 +127,7 @@ static const struct operation operations[] = {
 
 /* Recognised but not enforced by the kernel policy: rules for these are dropped. */
 static const char *const unenforced_prefixes[] = {
-	"process-fork", "process-info", "process-codesigning", "signal", "sysctl",
+	"process-fork", "process-info", "process-codesigning", "sysctl",
 	"ipc", "system", "mach", "iokit", "user-preference", "darwin-notification",
 	"distributed-notification", "job-creation", "lsopen", "nvram", "pseudo-tty",
 	"hid-control", "file-ioctl", "file-revoke", "file-search", "file-clone",
@@ -843,10 +845,36 @@ compile_filter(struct compiler *c, const struct node *f, uint32_t ops, uint8_t a
 	}
 	name = f->items[0]->text;
 
+	// Path and other operation-specific filters on default rules do not
+	// match signals. A signal target is expressed by an explicit signal rule.
+	if (ops == SB_OP_ALL) {
+		ops &= ~SB_OP_SIGNAL;
+	}
 	if (strcmp(name, "require-any") == 0) {
 		for (size_t i = 1; i < f->count && !c->failed; i++) {
 			compile_filter(c, f->items[i], ops, action, depth + 1);
 		}
+		return;
+	}
+	if (strcmp(name, "target") == 0 && (ops & SB_OP_SIGNAL) != 0) {
+		if (f->count != 2 || f->items[1]->type != NODE_SYMBOL) {
+			fail(c, f->line, "signal target expects self or same-sandbox");
+			return;
+		}
+		const char *target = f->items[1]->text;
+		if (strcmp(target, "self") == 0) {
+			filter = SB_FILTER_SIGNAL_SELF;
+		} else if (strcmp(target, "same-sandbox") == 0) {
+			filter = SB_FILTER_SIGNAL_SAME_SANDBOX;
+		} else {
+			fail(c, f->line, "unsupported signal target '%s'", target);
+			return;
+		}
+		emit_rule(c, f->line, SB_OP_SIGNAL, action, filter, NULL);
+		return;
+	}
+	if ((ops & SB_OP_SIGNAL) != 0) {
+		fail(c, f->line, "unsupported signal filter '%s'", name);
 		return;
 	}
 	// no sandbox extension is ever issued here, so a filter that needs one matches nothing
@@ -1016,6 +1044,9 @@ compile_rule(struct compiler *c, const struct node *form, uint8_t action)
 		if (!resolve_operation(c, form->items[i]->text, &bits)) {
 			fail(c, form->items[i]->line, "unknown operation '%s'", form->items[i]->text);
 			return;
+		}
+		if (bits == SB_OP_SIGNAL) {
+			c->has_signal = true;
 		}
 		ops |= bits;
 		had_operation = true;
@@ -1402,10 +1433,18 @@ sbpl_compile(const char *source, const char *const parameters[], const char *imp
 	compile_source(&c, source, NULL, 0);
 
 	if (!c.failed) {
+		// Keep legacy operation masks for profiles that omit the new operations.
+		uint32_t supported_ops = SB_OP_ALL;
+		if (!c.has_signal) {
+			supported_ops &= ~SB_OP_SIGNAL;
+		}
+		for (size_t i = 0; i < c.rule_count; i++) {
+			c.rules[i].ops &= supported_ops;
+		}
 		size_t rules_size = c.rule_count * sizeof(struct sb_rule);
 		struct sb_profile_header header = {
 			.magic = SB_PROFILE_MAGIC,
-			.version = SB_PROFILE_VERSION,
+			.version = c.has_signal ? SB_PROFILE_VERSION_SIGNAL : SB_PROFILE_VERSION,
 			.default_action = SB_ACTION_ALLOW,
 			.rule_count = (uint32_t)c.rule_count,
 			.strings_size = (uint32_t)c.strings_size,
